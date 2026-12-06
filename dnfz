@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+# dnfz - fuzzy search dnf packages with fzf, then install/remove them.
+#
+# Usage: dnfz [-r] [-i] [query]
+#   -r   refresh the package list cache (also runs dnf makecache)
+#   -i   show installed packages only
+#   query  initial fzf search text
+#
+# Keys inside fzf:
+#   TAB / Shift-TAB   mark / unmark packages (multi-select)
+#   Enter             install marked (or highlighted) packages
+#   Ctrl-X            remove marked (or highlighted) packages
+#   Ctrl-P            toggle preview pane
+#   Ctrl-L            show the package's file list in the preview
+#   Esc / Ctrl-C      quit
+set -euo pipefail
+
+CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/dnfz"
+CACHE="$CACHE_DIR/packages.tsv"
+MAX_AGE_MIN=$((60 * 24))   # rebuild list once a day
+ARCH="$(uname -m)"
+
+refresh=0 installed_only=0
+while getopts ":rih" opt; do
+  case $opt in
+    r) refresh=1 ;;
+    i) installed_only=1 ;;
+    h) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *) echo "dnfz: unknown option -$OPTARG (try -h)" >&2; exit 2 ;;
+  esac
+done
+shift $((OPTIND - 1))
+query="$*"
+
+command -v fzf >/dev/null || { echo "dnfz: fzf not found" >&2; exit 1; }
+
+build_cache() {
+  mkdir -p "$CACHE_DIR"
+  echo "dnfz: building package list..." >&2
+  [[ $refresh -eq 1 ]] && dnf makecache -q >&2 || true
+  local tmp="$CACHE.tmp.$$"
+  # Installed names first (prefixed with a marker), then all available
+  # packages; awk tags installed ones and drops duplicate names.
+  {
+    dnf repoquery -q --installed --queryformat '%{name}\n' 2>/dev/null | sed 's/^/@I\t/'
+    dnf repoquery -q -C --latest-limit=1 --arch="$ARCH,noarch" \
+      --queryformat '%{name}\t%{version}-%{release}\t%{repoid}\t%{summary}\n' 2>/dev/null
+  } | awk -F'\t' -v OFS='\t' '
+      $1 == "@I" { inst[$2] = 1; next }
+      seen[$1]++ { next }
+      { mark = ($1 in inst) ? "\033[32m●\033[0m" : " "
+        printf "%s %s\t\033[2m%-26s\t%-10s\033[0m\t%s\n", mark, $1, $2, $3, $4 }
+    ' > "$tmp"
+  mv "$tmp" "$CACHE"
+}
+
+if [[ $refresh -eq 1 || ! -s $CACHE || -n $(find "$CACHE" -mmin +$MAX_AGE_MIN 2>/dev/null) ]]; then
+  build_cache
+fi
+
+input() {
+  if [[ $installed_only -eq 1 ]]; then grep -F '●' "$CACHE"; else cat "$CACHE"; fi
+}
+
+# Field 1 is "<mark> <name>"; extract the name for dnf commands.
+preview="echo {1} | awk '{print \$NF}' | xargs -r dnf info -q -C 2>/dev/null"
+files="echo {1} | awk '{print \$NF}' | xargs -r dnf repoquery -q -C --files 2>/dev/null"
+
+out=$(input | fzf --ansi --multi \
+  --delimiter=$'\t' --with-nth=1 \
+  --query="$query" \
+  --header=$'TAB select · Enter install · Ctrl-X remove · Ctrl-L files · Ctrl-P preview\n● = installed' \
+  --header-first --prompt='dnf> ' --layout=reverse --height=100% \
+  --preview="$preview" --preview-window='right,65%,wrap' \
+  --bind='ctrl-p:toggle-preview' \
+  --bind="ctrl-l:change-preview($files)+change-preview-label( files )" \
+  --bind="focus:change-preview($preview)+change-preview-label( info )" \
+  --expect=enter,ctrl-x) || exit 0
+
+key=$(head -n1 <<<"$out")
+mapfile -t pkgs < <(tail -n +2 <<<"$out" | cut -f1 | awk '{print $NF}')
+[[ ${#pkgs[@]} -eq 0 ]] && exit 0
+
+case $key in
+  ctrl-x) action=remove ;;
+  *)      action=install ;;
+esac
+
+echo "→ sudo dnf $action ${pkgs[*]}"
+if sudo dnf "$action" "${pkgs[@]}"; then
+  build_cache 2>/dev/null   # update installed markers
+fi
