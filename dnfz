@@ -15,22 +15,22 @@
 #   Esc / Ctrl-C      quit
 set -euo pipefail
 
-CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/dnfz"
-CACHE="$CACHE_DIR/packages.tsv"
-MAX_AGE_MIN=$((60 * 24))   # rebuild list once a day
-ARCH="$(uname -m)"
-
 refresh=0 installed_only=0
 while getopts ":rih" opt; do
   case $opt in
     r) refresh=1 ;;
     i) installed_only=1 ;;
-    h) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    h) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "dnfz: unknown option -$OPTARG (try -h)" >&2; exit 2 ;;
   esac
 done
 shift $((OPTIND - 1))
 query="$*"
+
+CACHE_DIR="${XDG_CACHE_HOME:-${HOME:?HOME is not set}/.cache}/dnfz"
+CACHE="$CACHE_DIR/packages.tsv"
+MAX_AGE_MIN=$((60 * 24))   # rebuild list once a day
+ARCH="$(uname -m)"
 
 command -v fzf >/dev/null || { echo "dnfz: fzf not found" >&2; exit 1; }
 
@@ -66,7 +66,7 @@ input() {
 preview="echo {1} | awk '{print \$NF}' | xargs -r dnf info -q -C 2>/dev/null"
 files="echo {1} | awk '{print \$NF}' | xargs -r dnf repoquery -q -C --files 2>/dev/null"
 
-out=$(input | fzf --ansi --multi \
+out=$(input | SHELL=/bin/sh fzf --ansi --multi \
   --delimiter=$'\t' --with-nth=1 \
   --query="$query" \
   --header=$'TAB select · Enter install · Ctrl-X remove · Ctrl-L files · Ctrl-P preview\n● = installed' \

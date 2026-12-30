@@ -35,11 +35,11 @@ dnfz puts [fzf](https://github.com/junegunn/fzf) in front of `dnf`, so you can s
 |---|---|---|
 | Fedora (or another dnf-based distribution) | — | Built and tested on Fedora with `dnf5`. |
 | `dnf` | dnf5 | Uses `dnf repoquery` and `dnf info`. |
-| [`fzf`](https://github.com/junegunn/fzf) | 0.35 or later | Needed for preview labels and focus events. |
+| [`fzf`](https://github.com/junegunn/fzf) | 0.37 or later | Needed for preview labels and focus events. |
 | `bash` | 4.0 or later | Fedora's default Bash is fine. |
-| `sudo` | — | Only used when you install or remove a package. |
+| `sudo` | — | Used to install or remove packages, install `fzf` if missing, or run system-wide installs. |
 
-Install fzf from the Fedora repositories:
+The quick installer below installs `fzf` automatically with `dnf` if it isn't already installed. For manual installs, install `fzf` with:
 
 ```bash
 sudo dnf install fzf
@@ -47,45 +47,33 @@ sudo dnf install fzf
 
 ## Installation
 
-### 1. Clone the repository
+### Quick install (recommended)
+
+Run this one-line command (works in Bash, Zsh, and Fish) to install `dnfz` to `~/.local/bin/dnfz` (and automatically install `fzf` with `dnf` if needed):
 
 ```bash
-git clone https://github.com/wfoyt/dnfz.git
-cd dnfz
+curl -fsSL https://raw.githubusercontent.com/wfoyt/dnfz/main/install.sh | bash
 ```
 
-### 2. Put `dnfz` on your `PATH`
+If `fzf` is not yet installed, the installer uses `sudo` (unless run as root) to run `dnf install -y fzf`. Re-run the same command any time to update `dnfz`.
 
-Choose **one** of the following.
+**Other installer options:**
 
-**Symlink (recommended).** A `git pull` then updates the command straight away.
+- **System-wide (`/usr/local/bin`):**
+  ```bash
+  curl -fsSL https://raw.githubusercontent.com/wfoyt/dnfz/main/install.sh | bash -s -- --system
+  ```
+- **Custom directory:**
+  ```bash
+  curl -fsSL https://raw.githubusercontent.com/wfoyt/dnfz/main/install.sh | bash -s -- --dir /path/to/bin
+  ```
 
-```bash
-mkdir -p ~/.local/bin
-ln -sf "$PWD/dnfz" ~/.local/bin/dnfz
-```
+Fedora adds `~/.local/bin` to your `PATH` by default. If your shell can't find `dnfz`:
 
-**Copy for your user only.**
+- **Bash / Zsh:** add `export PATH="$HOME/.local/bin:$PATH"` to `~/.bashrc` or `~/.zshrc` and open a new terminal.
+- **Fish:** run `fish_add_path ~/.local/bin`.
 
-```bash
-install -Dm755 dnfz ~/.local/bin/dnfz
-```
-
-**Install for every user on the system.**
-
-```bash
-sudo install -Dm755 dnfz /usr/local/bin/dnfz
-```
-
-### 3. Check that `~/.local/bin` is on your `PATH`
-
-Fedora adds `~/.local/bin` to your `PATH` by default. If your shell can't find `dnfz`, add this line to `~/.bashrc` (or your shell's startup file) and open a new terminal:
-
-```bash
-export PATH="$HOME/.local/bin:$PATH"
-```
-
-### 4. Check the installation
+Check the installation:
 
 ```bash
 dnfz -h
@@ -93,7 +81,34 @@ dnfz -h
 
 The first full run builds the package list, which usually takes about a second.
 
+<details>
+<summary><strong>Manual installation (clone from Git)</strong></summary>
+
+If you prefer not to pipe a script to `bash`, clone the repository:
+
+```bash
+git clone https://github.com/wfoyt/dnfz.git
+cd dnfz
+```
+
+Then either symlink `dnfz` onto your `PATH` (so `git pull` updates it straight away):
+
+```bash
+mkdir -p ~/.local/bin
+ln -sfT "$PWD/dnfz" ~/.local/bin/dnfz
+```
+
+Or run the local installer (`./install.sh` or `./install.sh --system`), which copies `dnfz` and installs `fzf` if missing.
+
+</details>
+
 ### Uninstall
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/wfoyt/dnfz/main/install.sh | bash -s -- --uninstall
+```
+
+Add `--system` if you installed it system-wide, or `--dir /path/to/bin` if you installed it to a custom directory. Or remove the files directly (if `XDG_CACHE_HOME` is set, remove `$XDG_CACHE_HOME/dnfz` instead of `~/.cache/dnfz`):
 
 ```bash
 rm ~/.local/bin/dnfz          # or: sudo rm /usr/local/bin/dnfz
